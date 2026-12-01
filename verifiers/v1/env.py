@@ -265,8 +265,11 @@ class Env(ABC, Generic[ConfigT]):
                     await self.setup(agents)
                 async with boundary(EnvError, f"{type(self).__name__}.run()"):
                     token = restoring.set([restore] if restore is not None else None)
+                    run_error: Exception | None = None
                     try:
                         await self.run(task, agents)
+                    except Exception as e:  # noqa: BLE001 - re-raised unless restore failed
+                        run_error = e
                     finally:
                         restoring.reset(token)
                     if (
@@ -287,6 +290,8 @@ class Env(ABC, Generic[ConfigT]):
                             episode.traces[0].errors = (
                                 failed.errors + episode.traces[0].errors
                             )
+                    elif run_error is not None:
+                        raise run_error
                     if not episode.traces:
                         raise ValueError(
                             f"{type(self).__name__}.run() ran no agent — every "
