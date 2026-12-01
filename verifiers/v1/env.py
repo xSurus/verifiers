@@ -269,6 +269,24 @@ class Env(ABC, Generic[ConfigT]):
                         await self.run(task, agents)
                     finally:
                         restoring.reset(token)
+                    if (
+                        restore is not None
+                        and len(episode.traces) == 1
+                        and episode.traces[0]._restore_failed
+                    ):
+                        failed = episode.traces.pop()
+                        if on_discard is not None:
+                            on_discard(failed)
+                        logger.warning(
+                            "Starting episode over: saved trace %s led nowhere - %s",
+                            failed.id,
+                            clip(failed.errors[-1].message) if failed.errors else "",
+                        )
+                        await self.run(task, agents)
+                        if episode.traces:
+                            episode.traces[0].errors = (
+                                failed.errors + episode.traces[0].errors
+                            )
                     if not episode.traces:
                         raise ValueError(
                             f"{type(self).__name__}.run() ran no agent — every "
